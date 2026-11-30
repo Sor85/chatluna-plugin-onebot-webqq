@@ -32,7 +32,7 @@ function getConfiguredOneBotSelfIds(config: PluginConfig) {
 
 /** 浏览器放不出来的语音转 WAV：SILK 在 WASM 里解码，AMR 需要系统里有 ffmpeg。其余格式原样返回。 */
 async function transcodeVoice(body: Buffer) {
-  if (!isVoiceIn('silk', body, 'application/octet-stream') && !body.subarray(0, AMR_HEADER.length).equals(AMR_HEADER)) return body
+  if (!body.subarray(0, AMR_HEADER.length).equals(AMR_HEADER) && !await isVoiceIn('silk', body, 'application/octet-stream')) return body
   return voiceForModel(body)
 }
 
