@@ -21,6 +21,7 @@ import { registerWebQQActions } from './webqq/console'
 import { createWebQQImageUrlResolver, WEBQQ_IMAGE_ROUTE_PREFIX } from './webqq/media/image-url-resolver'
 import { createWebQQLiveRuntime } from './webqq/message-flow/live-runtime'
 import { createWebQQFriendRequestNotice, createWebQQGroupLeaveNotice } from './webqq/notices/event-notices'
+import { createWebQQStorageScopeReader } from './webqq/storage/legacy'
 import { chatCapsuleStorageTable, type WebQQStorageContext } from './webqq/storage/schema'
 import type { WebQQNotice } from './webqq/types'
 
@@ -105,6 +106,7 @@ export function registerPluginRuntime(ctx: Context, config: PluginConfig) {
     readBotSenderMetadata: readWebQQBotGroupSenderMetadata,
     logger,
   })
+  const getStorageScope = createWebQQStorageScopeReader(storage, () => capsule.readBotState().selectedSelfId, (message) => ctx.logger.info(message))
   const attachAffinity = createWebQQAffinityReader(ctx, () => readConfigValue(config, 'showWebQQAffinity'))
   const liveRuntime = createWebQQLiveRuntime({
     storage,
@@ -114,7 +116,7 @@ export function registerPluginRuntime(ctx: Context, config: PluginConfig) {
     imageUrlResolver,
     logger,
     attachAffinity,
-    getStorageScope: capsule.getStorageScope,
+    getStorageScope,
     emitMessage: (payload) => bridge.emit({ type: 'message', payload }),
     emitRecall: (payload) => bridge.emit({ type: 'recall', payload }),
   })
@@ -142,7 +144,7 @@ export function registerPluginRuntime(ctx: Context, config: PluginConfig) {
     friendRequestNotices,
     groupLeaveNotices,
     attachAffinity,
-    getStorageScope: capsule.getStorageScope,
+    getStorageScope,
     recordSentMessage: liveRuntime.recordSentWebQQMessage,
     selectBot: (selfId) => {
       webqq.selectSelfId(selfId)

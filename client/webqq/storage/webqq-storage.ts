@@ -6,8 +6,17 @@ import { loadBrowserWebQQMessages, saveBrowserWebQQMessages } from './browser-me
 
 const webQQStorageKey = 'chatluna.onebot-webqq.webqq-state'
 
-function getScopedStorageKey(key: string, scopeId?: string) {
-  return scopeId ? `${key}:${scopeId}` : key
+function getScopedStorageKey(key: string, scopeId: string) {
+  return `${key}:${scopeId}`
+}
+
+// 早期版本单机器人时不分区；首个读取的机器人认领这份无作用域的旧状态。
+function claimLegacyBrowserWebQQStoredState(scopeId: string) {
+  const legacy = readStored(webQQStorageKey)
+  if (legacy === undefined) return
+  const scopedKey = getScopedStorageKey(webQQStorageKey, scopeId)
+  if (readStored(scopedKey) === undefined) writeStored(scopedKey, legacy)
+  writeStored(webQQStorageKey, undefined)
 }
 
 function readStoredConversationSummaries(value: unknown) {
@@ -55,7 +64,8 @@ function normalizeWebQQStoredState(value: unknown): WebQQStoredState {
 
 export function loadBrowserWebQQStoredState(storageBackend: WebQQStorageBackend, scopeId?: string): WebQQStoredState {
   const empty = createEmptyWebQQStoredState()
-  if (storageBackend !== 'browser') return empty
+  if (storageBackend !== 'browser' || !scopeId) return empty
+  claimLegacyBrowserWebQQStoredState(scopeId)
   return normalizeWebQQStoredState(readStored(getScopedStorageKey(webQQStorageKey, scopeId)))
 }
 
@@ -64,6 +74,7 @@ export function persistWebQQStoredState(storageBackend: WebQQStorageBackend, sta
     invoke('onebot-webqq.storage.save', state).catch(() => {})
     return
   }
+  if (!scopeId) return
   writeStored(getScopedStorageKey(webQQStorageKey, scopeId), state)
 }
 

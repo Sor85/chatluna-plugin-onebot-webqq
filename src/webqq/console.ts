@@ -25,7 +25,7 @@ export function registerWebQQActions(
     friendRequestNotices: Map<string, WebQQNotice>
     groupLeaveNotices: Map<string, WebQQNotice>
     attachAffinity: WebQQAffinityReader
-    getStorageScope: () => string | undefined
+    getStorageScope: () => Promise<string | undefined>
     recordSentMessage: (peer: { type: WebQQChatType; peerId: string }, messageId: string | undefined) => Promise<void>
     selectBot: (selfId: string) => ReturnType<WebQQService['reconcileBotState']>
     logger?: DebugLogger
@@ -67,7 +67,7 @@ export function registerWebQQActions(
     const history = await webqq.loadMessages(nextQuery)
     const messages = mergeWebQQLiveMessages(history, liveMessages.get(getWebQQLiveMessageKey(nextQuery)), nextQuery.limit)
     const recalledMessages = readConfigValue(config, 'webQQMarkRecalledMessages')
-      ? await loadDatabaseWebQQRecalledMessageCache(storage, nextQuery, getStorageScope())
+      ? await loadDatabaseWebQQRecalledMessageCache(storage, nextQuery, await getStorageScope())
       : []
     const mergedMessages = mergeWebQQLiveMessages(messages, recalledMessages)
     const selfId = webqq.getSelectedSelfId()
@@ -89,7 +89,7 @@ export function registerWebQQActions(
             const cached = await loadDatabaseWebQQMessageCache(storage, config, {
               type: query.type,
               peerId: query.peerId,
-            }, getStorageScope())
+            }, await getStorageScope())
             return mergeWebQQLiveMessages(cached, live)
           } catch {
             return live
@@ -126,8 +126,8 @@ export function registerWebQQActions(
     await recordSentMessage({ type: input.type, peerId: input.peerId }, messageId)
   })
   bridge.action('onebot-webqq.bot.select', async (input) => options.selectBot(input.selfId))
-  bridge.action('onebot-webqq.storage.load', () => loadWebQQStorage(storage, config, getStorageScope()))
-  bridge.action('onebot-webqq.storage.save', (state) => saveWebQQStorage(storage, config, state, getStorageScope()))
-  bridge.action('onebot-webqq.messages.cache.load', (query) => loadDatabaseWebQQMessageCache(storage, config, query, getStorageScope()))
-  bridge.action('onebot-webqq.messages.cache.save', (payload) => saveDatabaseWebQQMessageCache(storage, config, payload, getStorageScope()))
+  bridge.action('onebot-webqq.storage.load', async () => loadWebQQStorage(storage, config, await getStorageScope()))
+  bridge.action('onebot-webqq.storage.save', async (state) => saveWebQQStorage(storage, config, state, await getStorageScope()))
+  bridge.action('onebot-webqq.messages.cache.load', async (query) => loadDatabaseWebQQMessageCache(storage, config, query, await getStorageScope()))
+  bridge.action('onebot-webqq.messages.cache.save', async (payload) => saveDatabaseWebQQMessageCache(storage, config, payload, await getStorageScope()))
 }

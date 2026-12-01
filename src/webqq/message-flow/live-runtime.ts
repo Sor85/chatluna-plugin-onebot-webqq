@@ -64,7 +64,7 @@ export function createWebQQLiveRuntime(options: {
   imageUrlResolver: WebQQImageUrlResolver
   logger?: DebugLogger
   attachAffinity: WebQQAffinityReader
-  getStorageScope: () => string | undefined
+  getStorageScope: () => Promise<string | undefined>
   emitMessage: (payload: WebQQLiveMessage) => void
   emitRecall: (payload: WebQQRecallPayload) => void
 }) {
@@ -128,11 +128,12 @@ export function createWebQQLiveRuntime(options: {
   }
   const persistMarkedWebQQRecall = async (peer: WebQQEventPeer, message: WebQQMessage) => {
     try {
-      const cachedMessages = await loadDatabaseWebQQRecalledMessageCache(options.storage, peer, options.getStorageScope())
+      const scopeId = await options.getStorageScope()
+      const cachedMessages = await loadDatabaseWebQQRecalledMessageCache(options.storage, peer, scopeId)
       await saveDatabaseWebQQRecalledMessageCache(options.storage, options.config, {
         ...peer,
         messages: mergeWebQQLiveMessages(cachedMessages, [{ ...message, recalled: true }]),
-      }, options.getStorageScope())
+      }, scopeId)
     } catch (error) {
       options.logger?.info('webqq recalled message cache failed %s', error instanceof Error ? error.message : String(error))
     }

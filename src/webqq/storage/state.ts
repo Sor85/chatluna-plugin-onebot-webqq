@@ -50,13 +50,13 @@ function readWebQQStoredState(value: unknown): WebQQStoredState {
   }
 }
 
-async function loadDatabaseWebQQStorage(ctx: WebQQStorageContext, scopeId?: string) {
+async function loadDatabaseWebQQStorage(ctx: WebQQStorageContext, scopeId: string) {
   const database = getWebQQDatabase(ctx)
   const [row] = await database.get(chatCapsuleStorageTable, { id: getWebQQStateStorageId(scopeId) })
   return readWebQQStoredState(isRecord(row) ? row.payload : undefined)
 }
 
-async function saveDatabaseWebQQStorage(ctx: WebQQStorageContext, state: WebQQStoredState, scopeId?: string) {
+async function saveDatabaseWebQQStorage(ctx: WebQQStorageContext, state: WebQQStoredState, scopeId: string) {
   const database = getWebQQDatabase(ctx)
   await database.upsert(chatCapsuleStorageTable, [{
     id: getWebQQStateStorageId(scopeId),
@@ -66,13 +66,13 @@ async function saveDatabaseWebQQStorage(ctx: WebQQStorageContext, state: WebQQSt
 }
 
 export async function loadWebQQStorage(ctx: WebQQStorageContext, config: Config, scopeId?: string): Promise<WebQQStoredState> {
-  if (readConfigValue(config, 'webQQStorageBackend') === 'database') return loadDatabaseWebQQStorage(ctx, scopeId)
+  if (scopeId && readConfigValue(config, 'webQQStorageBackend') === 'database') return loadDatabaseWebQQStorage(ctx, scopeId)
   return createEmptyWebQQStoredState()
 }
 
 export async function saveWebQQStorage(ctx: WebQQStorageContext, config: Config, state: WebQQStoredState, scopeId?: string): Promise<void> {
   const normalized = readWebQQStoredState(state)
-  if (readConfigValue(config, 'webQQStorageBackend') === 'database') {
+  if (scopeId && readConfigValue(config, 'webQQStorageBackend') === 'database') {
     await saveDatabaseWebQQStorage(ctx, normalized, scopeId)
   }
 }

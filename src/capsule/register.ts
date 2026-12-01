@@ -121,10 +121,6 @@ export function registerCapsule(options: {
     beginThinking,
     finishThinking,
     getThinkingDurationMs: () => getCurrentThinkingDurationMs(state),
-    getStorageScope: () => {
-      const botState = readBotState()
-      return botState.bots.length > 1 ? botState.selectedSelfId : undefined
-    },
     recordIncomingMessage: (session: Session) => {
       recordIncomingMessage(state, createMessageInput(session))
       logSnapshot('message')

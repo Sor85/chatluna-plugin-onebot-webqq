@@ -322,8 +322,9 @@ export class WebQQController {
     return configStore.get()
   }
 
+  /** 存储始终按当前机器人分区；早期单机器人不分区，换号后会读到上个账号的会话。 */
   private get storageScope() {
-    return availableBotsStore.get().length > 1 ? selectedBotSelfIdStore.get() : ''
+    return this.currentOperatorId
   }
 
   get currentOperatorId() {

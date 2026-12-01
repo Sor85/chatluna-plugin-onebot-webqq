@@ -216,14 +216,14 @@ export function readWebQQStoredMessages(value: unknown) {
 }
 
 export async function loadDatabaseWebQQMessageCache(ctx: WebQQStorageContext, config: Config, query: WebQQMessageCacheQuery, scopeId?: string) {
-  if (readConfigValue(config, 'webQQStorageBackend') !== 'database') return []
+  if (!scopeId || readConfigValue(config, 'webQQStorageBackend') !== 'database') return []
   const database = getWebQQDatabase(ctx)
   const [row] = await database.get(chatCapsuleStorageTable, { id: getWebQQMessageStorageId(query, scopeId) })
   return readWebQQStoredMessages(isRecord(row) ? row.payload : undefined)
 }
 
 export async function saveDatabaseWebQQMessageCache(ctx: WebQQStorageContext, config: Config, payload: WebQQMessageCachePayload, scopeId?: string) {
-  if (readConfigValue(config, 'webQQStorageBackend') !== 'database') return
+  if (!scopeId || readConfigValue(config, 'webQQStorageBackend') !== 'database') return
   const database = getWebQQDatabase(ctx)
   const messageCacheLimit = readConfigValue(config, 'webQQMessageCacheLimit')
   const messages = payload.messages.slice(-messageCacheLimit)
