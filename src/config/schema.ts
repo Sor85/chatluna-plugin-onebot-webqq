@@ -83,7 +83,7 @@ export const Config: Schema<Config> = Schema.intersect([
       Schema.const('auto').description('自动'),
       Schema.const('light').description('明亮'),
       Schema.const('dark').description('暗色'),
-    ]).default(readConfigDefault('webQQColorMode')).role('radio').extra('label', '颜色模式')
+    ]).default(readConfigDefault('webQQColorMode')).extra('label', '颜色模式')
       .description('自动模式跟随 ChatLuna 主题'),
     webQQAccentColor: Schema.string().default(readConfigDefault('webQQAccentColor')).role('color').extra('label', '强调色')
       .description('WebQQ 主题色'),
