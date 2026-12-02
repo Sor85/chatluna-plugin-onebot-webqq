@@ -252,7 +252,7 @@ export function Capsule(props: { children?: React.ReactNode }) {
   const dockCompactRef = React.useRef(false)
   dockCompactRef.current = dockState !== 'shown'
 
-  // 收起位移真正停到边缘后才淡出把手里的残留内容、显示在线状态灯。不能用固定延迟：松手时指针常压在头像上，
+  // 收起位移真正停到边缘后才淡出把手里的残留内容、显示把手头像。不能用固定延迟：松手时指针常压在头像上，
   // 头像栈先展开再折叠会改写展开补偿，位移过渡被打断重来，实际收起时长不固定。
   React.useEffect(() => {
     if (!dockHidden) {
@@ -912,11 +912,13 @@ export function Capsule(props: { children?: React.ReactNode }) {
           </div>
         </CssTransition>
       </div>
-      {/* 贴边把手的在线状态灯按屏幕边缘固定定位，不放进胶囊：头像栈 FLIP 期间胶囊内的绝对定位会停在旧宽度上，
-          收起时状态灯会和胶囊错开。host 不带位移，fixed 直接相对视口。 */}
-      {capsuleDock
-        ? <span className={['onebot-webqq__dock-status', statusClass, `is-color-${resolvedColorMode}`].join(' ')} aria-hidden="true"></span>
-        : null}
+      {/* 贴边把手的头像按屏幕边缘固定定位，不放进胶囊：头像栈 FLIP 期间胶囊内的绝对定位会停在旧宽度上，
+          收起时头像会和胶囊错开。host 不带位移，fixed 直接相对视口。 */}
+      {capsuleDock ? (
+        <span className="onebot-webqq__dock-avatar" aria-hidden="true">
+          {displayBotAvatar ? <img src={displayBotAvatar} alt="" /> : <BotAvatarIcon />}
+        </span>
+      ) : null}
       {props.children}
     </div>
   )
