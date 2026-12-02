@@ -35,7 +35,27 @@ export interface CapsuleAnchorViewport {
 export const CAPSULE_ANCHOR_VIEWPORT_MARGIN = 8
 
 /** 贴边隐藏后留在视口内的宽度，作为重新唤出的把手。 */
-export const CAPSULE_DOCK_PEEK = 18
+export const CAPSULE_DOCK_HANDLE = 18
+
+/** 悬停探出时头像区外再露出的余量，让头像不贴着屏幕边缘。 */
+export const CAPSULE_DOCK_REVEAL_GAP = 8
+
+/**
+ * 贴边胶囊在收起或探出时的水平位移，visible 是留在视口内的宽度。
+ *
+ * 胶囊以右缘为锚点，shellRight 是右缘的视口横坐标。贴左把右缘推到 visible 处；贴右按折叠宽度
+ * 把左缘推到视口内 visible 处——头像栈在收回过程中同时折叠，按展开宽度算会多推出去一截。
+ */
+export function resolveCapsuleDockOffset(
+  dock: CapsuleDockSide,
+  shell: { readonly right: number, readonly collapsedWidth: number },
+  viewportWidth: number,
+  visible: number,
+) {
+  return dock === 'left'
+    ? visible - shell.right
+    : (viewportWidth - visible) - (shell.right - shell.collapsedWidth)
+}
 
 /** 读取存下来的入口位置。缺字段、非数字、NaN 与 Infinity 一律当作没存过，交给默认锚点。 */
 export function normalizeCapsuleAnchorPosition(value: unknown): CapsuleAnchorPosition | undefined {

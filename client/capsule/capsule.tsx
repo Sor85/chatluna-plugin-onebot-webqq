@@ -23,10 +23,12 @@ import { resolveWebQQColorMode } from '../webqq/utils/webqq-color-mode'
 import { AVATAR_GUIDE_PULSE_COUNT, createAvatarGuideMotion, type AvatarGuideMotion } from './avatar-guide'
 import {
   CAPSULE_ANCHOR_VIEWPORT_MARGIN,
-  CAPSULE_DOCK_PEEK,
+  CAPSULE_DOCK_HANDLE,
+  CAPSULE_DOCK_REVEAL_GAP,
   clampCapsuleAnchor,
   normalizeCapsuleAnchorPosition,
   resolveCapsuleDock,
+  resolveCapsuleDockOffset,
   type CapsuleAnchor,
   type CapsuleDockSide,
 } from './capsule-anchor'
@@ -39,6 +41,8 @@ const BOT_AVATAR_OVERLAP_EXPANDED_CENTER = 52
 const CAPSULE_DRAG_THRESHOLD = 4
 // 指针离开贴边胶囊后的收回延迟，避免划过边缘时来回抖动。
 const CAPSULE_DOCK_HIDE_DELAY = 400
+// 单机器人头像区宽度，与样式表 .onebot-webqq__avatar-capsule 的默认宽度一致。
+const CAPSULE_SINGLE_AVATAR_WIDTH = 50
 // 单机器人胶囊的宽度，与样式表 --onebot-webqq-shell-collapsed-width 的默认值一致。
 const CAPSULE_SINGLE_WIDTH = 204
 const THINKING_ACTIVITY = '正在思考'
@@ -182,6 +186,8 @@ export function Capsule(props: { children?: React.ReactNode }) {
   const capsuleDragSession = React.useRef<CapsuleDragSession>(undefined)
   const [dockHovered, setDockHovered] = React.useState(false)
   const [dockFocused, setDockFocused] = React.useState(false)
+  // 贴边胶囊悬停只探出头像区；在探出态按下后才展开完整胶囊，指针离开时一并复位。
+  const [dockRevealed, setDockRevealed] = React.useState(false)
   const [dockSettled, setDockSettled] = React.useState(false)
   const dockSlideRef = React.useRef<HTMLDivElement>(null)
   const dockHideTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -238,7 +244,13 @@ export function Capsule(props: { children?: React.ReactNode }) {
   const statusClass = getBotStatusClass(displayBotProfile)
   const capsuleDock = capsuleAnchor?.dock
   // 观察窗、拖动、首次引导与键盘焦点都需要完整胶囊，期间不收回。
-  const dockHidden = !!capsuleDock && !capsuleDragging && !webQQOpen && !dockHovered && !dockFocused && !avatarGuideVisible
+  const dockHeld = capsuleDragging || webQQOpen || dockFocused || avatarGuideVisible || dockRevealed
+  const dockState = !capsuleDock || dockHeld ? 'shown' : dockHovered ? 'peek' : 'hidden'
+  const dockHidden = dockState === 'hidden'
+  const dockPeek = dockState === 'peek'
+  // 收起与探出时头像栈保持折叠：位移按折叠宽度推算，展开会把更多内容推进视口。
+  const dockCompactRef = React.useRef(false)
+  dockCompactRef.current = dockState !== 'shown'
 
   // 收起位移真正停到边缘后才淡出把手里的残留内容、显示在线状态灯。不能用固定延迟：松手时指针常压在头像上，
   // 头像栈先展开再折叠会改写展开补偿，位移过渡被打断重来，实际收起时长不固定。
@@ -271,10 +283,16 @@ export function Capsule(props: { children?: React.ReactNode }) {
   const shellLeftGap = shellRight - shellWidth - CAPSULE_ANCHOR_VIEWPORT_MARGIN
   // 贴左时左缘始终对齐边距；其余位置只在展开越出左缘时右移补回。
   const capsuleShift = !capsuleAnchor ? 0 : capsuleDock === 'left' ? -shellLeftGap : Math.max(0, -shellLeftGap)
-  // 收起时只露出把手：贴左把右缘推到把手处，贴右按折叠宽度把左缘推到视口内把手处。
-  const dockOffset = capsuleDock === 'left'
-    ? CAPSULE_DOCK_PEEK - shellRight
-    : (viewportWidth - CAPSULE_DOCK_PEEK) - (shellRight - collapsedShellWidth)
+  // 收起时只露出把手，探出时露出折叠的头像区。
+  const dockRevealWidth = (hasMultipleBots ? collapsedBotStackWidth + 8 : CAPSULE_SINGLE_AVATAR_WIDTH) + CAPSULE_DOCK_REVEAL_GAP
+  const dockOffset = capsuleDock
+    ? resolveCapsuleDockOffset(
+        capsuleDock,
+        { right: shellRight, collapsedWidth: collapsedShellWidth },
+        viewportWidth,
+        dockPeek ? dockRevealWidth : CAPSULE_DOCK_HANDLE,
+      )
+    : 0
 
   const capsuleHostStyle = {
     ...getWebQQAccentStyle(config.webQQAccentColor),
@@ -390,8 +408,14 @@ export function Capsule(props: { children?: React.ReactNode }) {
   // 并在 selectBot 重排期间挂起折叠，避免伪 focusout 打断切换 FLIP。
   const syncBotStackExpanded = () => {
     if (suppressStackCollapse.current) return
-    setBotStackExpanded(botStackHovered.current || botStackFocused.current)
+    setBotStackExpanded(!dockCompactRef.current && (botStackHovered.current || botStackFocused.current))
   }
+
+  // 探出态按下展开完整胶囊时，指针仍停在头像栈上，不会再派发 pointerenter，需要补一次判定。
+  const dockCompact = dockState !== 'shown'
+  React.useEffect(() => {
+    syncBotStackExpanded()
+  }, [dockCompact])
 
   const refreshCapsuleTextOverflow = React.useCallback(() => {
     const nextTitleOverflow = hasTextOverflow(titleRef.current)
@@ -503,6 +527,7 @@ export function Capsule(props: { children?: React.ReactNode }) {
     if (anchor.dock) {
       clearTimeout(dockHideTimer.current)
       setDockHovered(false)
+      setDockRevealed(false)
     }
     // 只存位置与贴边：宽高每次重新量，存下来会在机器人数量变化后按过期尺寸算夹取边界。
     writeStored(CAPSULE_ANCHOR_STORAGE_KEY, anchor.dock
@@ -516,6 +541,12 @@ export function Capsule(props: { children?: React.ReactNode }) {
     if (!startAnchor) return
     // 上一次拖动的点击拦截若没被消费（松手落在胶囊外时不会派发 click），先撤掉，否则它会吃掉这一次真正的点击。
     releaseCapsuleClickSuppression()
+    // 探出态只露出头像区，按下先展开完整胶囊；这次按下随后的 click 不打开观察窗、不切换机器人。
+    // 按住拖动照常进入拖动会话，往内拖离边缘即取消贴边。
+    if (dockPeek) {
+      capsuleHost.current?.addEventListener('click', blockCapsuleClick.current, true)
+      setDockRevealed(true)
+    }
     // 不调用 preventDefault：pointerdown 的默认行为里包含把 <button> 聚焦，头像栈的折叠状态机依赖这次聚焦。
     capsuleDragSession.current = {
       pointerId: event.pointerId,
@@ -703,6 +734,7 @@ export function Capsule(props: { children?: React.ReactNode }) {
         capsuleDragging ? 'is-dragging' : '',
         capsuleDock ? `is-docked-${capsuleDock}` : '',
         dockHidden ? 'is-dock-hidden' : '',
+        dockPeek ? 'is-dock-peek' : '',
         dockHidden && dockSettled ? 'is-dock-settled' : '',
       ].filter(Boolean).join(' ')}
       style={capsuleHostStyle}
@@ -712,7 +744,10 @@ export function Capsule(props: { children?: React.ReactNode }) {
       }}
       onPointerLeave={() => {
         clearTimeout(dockHideTimer.current)
-        dockHideTimer.current = setTimeout(() => setDockHovered(false), CAPSULE_DOCK_HIDE_DELAY)
+        dockHideTimer.current = setTimeout(() => {
+          setDockHovered(false)
+          setDockRevealed(false)
+        }, CAPSULE_DOCK_HIDE_DELAY)
       }}
       // 只认键盘焦点：鼠标点击头像也会聚焦按钮，按这种焦点保持展开会让胶囊点过后收不回去。
       onFocus={(event) => setDockFocused(event.target.matches(':focus-visible'))}

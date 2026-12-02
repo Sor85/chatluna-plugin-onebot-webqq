@@ -562,8 +562,9 @@
   transition: width 0.18s ease, opacity 0.12s ease;
 }
 
-/* 收起：加速滑回边缘，不回弹。host 原位置不再拦截指针，只有留在视口内的把手响应悬停。 */
-.onebot-webqq-host.is-dock-hidden {
+/* 收起：加速滑回边缘，不回弹。host 原位置不再拦截指针，只有留在视口内的把手响应悬停。
+   探出（悬停把手）同样只让视口内的部分响应指针，移出探出部分即开始收回计时。 */
+.onebot-webqq-host:is(.is-dock-hidden, .is-dock-peek) {
   pointer-events: none;
 }
 
@@ -581,6 +582,17 @@
   transition:
     margin-right var(--onebot-webqq-shift-transition),
     translate 0.32s cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+/* 探出：带回弹滑出到只露出头像区，按下后再滑出完整胶囊。 */
+.onebot-webqq-host.is-dock-peek .onebot-webqq-dock-slide {
+  translate: var(--onebot-webqq-dock-slide, 0px) 0;
+  pointer-events: auto;
+}
+
+.onebot-webqq-host.is-dock-peek .onebot-webqq__body {
+  translate: var(--onebot-webqq-dock-slide, 0px) 0;
+  pointer-events: auto;
 }
 
 /* 收起后露出的把手只保留毛玻璃底与在线状态灯：贴右时把手是头像栈最左端，贴左时可能是长标题末尾，

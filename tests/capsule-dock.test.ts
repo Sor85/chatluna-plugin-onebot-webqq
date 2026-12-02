@@ -4,6 +4,7 @@ import {
   clampCapsuleAnchor,
   normalizeCapsuleAnchorPosition,
   resolveCapsuleDock,
+  resolveCapsuleDockOffset,
 } from '../client/capsule/capsule-anchor'
 
 const viewport = { width: 1000, height: 800 }
@@ -32,5 +33,15 @@ describe('小胶囊贴边', () => {
   it('存储只接受合法的贴边方向', () => {
     expect(normalizeCapsuleAnchorPosition({ right: 8, bottom: 60, dock: 'left' })).toEqual({ right: 8, bottom: 60, dock: 'left' })
     expect(normalizeCapsuleAnchorPosition({ right: 8, bottom: 60, dock: 'top' })).toEqual({ right: 8, bottom: 60 })
+  })
+
+  it('收起与探出按留在视口内的宽度位移', () => {
+    // 贴右：右缘在 992，折叠宽 204，左缘 788；露出 18px 时左缘移到 982。
+    const right = { right: viewport.width - margin, collapsedWidth: 204 }
+    expect(788 + resolveCapsuleDockOffset('right', right, viewport.width, 18)).toBe(viewport.width - 18)
+    expect(788 + resolveCapsuleDockOffset('right', right, viewport.width, 58)).toBe(viewport.width - 58)
+    // 贴左：右缘移到露出宽度处。
+    const left = { right: 204 + margin, collapsedWidth: 204 }
+    expect(left.right + resolveCapsuleDockOffset('left', left, viewport.width, 58)).toBe(58)
   })
 })
