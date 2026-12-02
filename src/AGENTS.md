@@ -6,6 +6,7 @@
 - 使用 Satori `Session`，不再依赖旧 Koishi Console 或 ChatLuna v1 事件。
 - `config/spec.ts` 与 `shared/console-contract.ts` 是跨端契约，不引入服务端运行时依赖。配置默认值与镜像键在 spec 维护；增删键同步 schema。
 - OneBot `_request` 返回完整信封，业务失败不一定 reject。所有动作统一经过 `onebot/actions.ts`，禁止把失败信封视为操作成功。
+- `onebotProtocol` 默认 `auto`：按每个机器人 `get_version_info` 的 `app_name` 识别实现（`onebot/protocol.ts` 的 `detectWebQQProtocol`），按真实 selfId 缓存，读取失败按 NapCat 处理并在冷却后重试。实现相关分支一律经 `service.ts` 的 `resolveBotProtocol` / `resolveProtocol` 按当前机器人取值，不直接读配置：多个机器人可能是不同实现。
 - NapCat / LLBot 以 `message_seq` 分页；SnowLuma 以有符号 `message_id` 为锚点，`sequence` 字段在此模式下表示分页游标，不是原始 QQ 序号。不要把私聊消息 ID 当作递增序号。
 - 私聊的会话对象优先从 `private:<userId>` 解析。Satori 发出的消息中 `session.userId` 是机器人，不能据此把私聊回显归到机器人自己。
 - ChatLuna 联动使用 `chat/receive`、`chatluna/agent-status`、`chatluna/agent-step`；保留 busy 先于 receive、回复晚于 idle 的情况。输入用量取最后一步的普通输入加缓存读写，输出累加；内心活动只读 `<think>`，不混入模型原生 reasoning。

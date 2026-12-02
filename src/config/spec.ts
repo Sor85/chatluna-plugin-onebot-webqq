@@ -1,4 +1,4 @@
-import type { WebQQProtocol } from '../onebot/protocol'
+import type { WebQQProtocolSetting } from '../onebot/protocol'
 
 // 配置规格：插件全部配置项的唯一权威声明。逐项记录键名、默认值、是否为镜像配置项，
 // 以及空字符串是否视为未设置。Schema 默认值、服务端兜底、下发 payload、前端配置镜像
@@ -28,7 +28,7 @@ const configSpec = {
   // 连接设置
   onebotUseRuntimeBots: { default: true },
   onebotSelfIds: { default: [] as string[] },
-  onebotProtocol: { default: 'napcat' as WebQQProtocol },
+  onebotProtocol: { default: 'auto' as WebQQProtocolSetting },
 
   // 小胶囊设置
   enableCapsuleFrostedGlass: { default: true, mirrored: true },

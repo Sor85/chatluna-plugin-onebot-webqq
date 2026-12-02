@@ -206,7 +206,7 @@ export function createWebQQLiveRuntime(options: {
     )
     if (!payload) return
     // SnowLuma 的历史以 message_id 为锚点，实时消息的序号与历史一样用 message_id，翻页游标才接得上。
-    if (readConfigValue(options.config, 'onebotProtocol') === 'snowluma') {
+    if (await options.webqq.resolveProtocol() === 'snowluma') {
       payload = { ...payload, message: { ...payload.message, sequence: payload.message.id } }
     }
     // 会话里出现新的用户消息：上一轮挂起的思考与用量不再属于之后的机器人消息。

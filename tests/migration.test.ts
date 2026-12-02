@@ -4,6 +4,7 @@ import { Config } from '../src/config/schema'
 import { callAction, callSupportedAction, type OneBotBot } from '../src/onebot/actions'
 import { toOneBotId } from '../src/onebot/data'
 import { transcribeOneBotRecord } from '../src/onebot/media/records'
+import { detectWebQQProtocol } from '../src/onebot/protocol'
 import { assertSafeOneBotMediaFile } from '../src/onebot/media/images'
 import { createOneBotWebQQService } from '../src/webqq/adapters/onebot/service'
 import { normalizeGroupNotices } from '../src/webqq/adapters/onebot/notices'
@@ -19,8 +20,54 @@ function rawMessage(id: number, sequence: number) {
 }
 
 describe('OneBot 实现与响应', () => {
-  it.each(['napcat', 'llbot', 'snowluma'])('配置接受 %s', (onebotProtocol) => {
+  it.each(['auto', 'napcat', 'llbot', 'snowluma'])('配置接受 %s', (onebotProtocol) => {
     expect(Config({ onebotProtocol }).onebotProtocol).toBe(onebotProtocol)
+  })
+
+  it('OneBot 实现默认自动识别', () => {
+    expect(Config({}).onebotProtocol).toBe('auto')
+  })
+
+  it.each([
+    ['NapCat.Onebot', 'napcat'],
+    ['LLOneBot', 'llbot'],
+    ['LuckyLilliaBot', 'llbot'],
+    ['SnowLuma', 'snowluma'],
+    ['go-cqhttp', undefined],
+  ])('按 app_name「%s」识别实现', (appName, protocol) => {
+    expect(detectWebQQProtocol(appName)).toBe(protocol)
+  })
+
+  it('自动模式按版本信息选择翻页方式，并按机器人缓存识别结果', async () => {
+    const request = vi.fn(async (action: string) => action === 'get_version_info'
+      ? { status: 'ok', retcode: 0, data: { app_name: 'SnowLuma' } }
+      : { status: 'ok', retcode: 0, data: { messages: [rawMessage(-321, 101)] } })
+    const service = createOneBotWebQQService({ bots: [createBot(request)] }, { protocol: 'auto' })
+    const query = { type: 'friend', peerId: '8000', beforeSequence: '-456', limit: 30 } as const
+    await Promise.all([service.loadMessages(query), service.loadMessages(query)])
+    expect(request).toHaveBeenCalledWith('get_friend_msg_history', { user_id: 8000, message_id: -456, count: 31, reverse_order: true })
+    expect(request.mock.calls.filter(([action]) => action === 'get_version_info')).toHaveLength(1)
+  })
+
+  it('自动识别失败时按 NapCat 处理，冷却后重新识别', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn(async (action: string) => action === 'get_version_info'
+      ? { status: 'failed', retcode: 1404, wording: 'not supported' }
+      : { status: 'ok', retcode: 0, data: { messages: [] } })
+    const service = createOneBotWebQQService({ bots: [createBot(request)] }, { protocol: 'auto' })
+    const query = { type: 'group', peerId: '8000', beforeSequence: '120', limit: 30 } as const
+    const versionCalls = () => request.mock.calls.filter(([action]) => action === 'get_version_info').length
+    try {
+      await service.loadMessages(query)
+      await service.loadMessages(query)
+      expect(request).toHaveBeenCalledWith('get_group_msg_history', { group_id: 8000, message_seq: 120, count: 30 })
+      expect(versionCalls()).toBe(1)
+      vi.advanceTimersByTime(60_000)
+      await service.loadMessages(query)
+      expect(versionCalls()).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('拒绝错误信封而不是把失败显示为成功', async () => {

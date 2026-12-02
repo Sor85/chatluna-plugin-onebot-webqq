@@ -28,7 +28,7 @@ yarn add chatluna-plugin-onebot-webqq
 
 | 配置项 | 说明 |
 | --- | --- |
-| OneBot 实现 | NapCat、LLBot 或 SnowLuma，决定历史消息的分页方式，需与实际使用的实现一致 |
+| OneBot 实现 | 默认自动，按各机器人的版本信息识别 NapCat、LLBot 或 SnowLuma，识别失败时按 NapCat 处理；也可手动指定。决定历史消息的分页方式 |
 | 使用全部 OneBot 机器人 | 关闭后只使用「机器人 selfId 集合」中列出的账号 |
 | 状态存储位置 | 最近会话、未读数与消息缓存存进数据库，或只存在当前浏览器 |
 | 消息发送 | 显示输入框，可从观察窗直接发消息，默认关闭 |

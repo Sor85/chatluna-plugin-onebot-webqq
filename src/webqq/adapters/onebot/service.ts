@@ -8,6 +8,7 @@ import {
 } from '../../../onebot/data'
 import { readConfigDefault } from '../../../config/spec'
 import { resolveOneBotEmojiType } from '../../../onebot/emoji'
+import { detectWebQQProtocol, WEBQQ_FALLBACK_PROTOCOL, type WebQQProtocol } from '../../../onebot/protocol'
 import {
   callAction,
   callSupportedAction,
@@ -99,6 +100,9 @@ function getOneBotStatusName(status: unknown) {
     default: return typeof status === 'number' ? `UNKNOWN_${status}` : 'UNSET'
   }
 }
+
+// 自动识别 OneBot 实现失败后的重试冷却。
+const PROTOCOL_DETECT_RETRY_MS = 60_000
 
 function getBotDisplayName(bot: OneBotBot) {
   const name = (bot.name || bot.username || bot.user?.name || bot.user?.nick || bot.user?.username || bot.user?.nickname || '').trim()
@@ -399,8 +403,41 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
     }
     return state
   }
-  const protocol = options.protocol ?? readConfigDefault('onebotProtocol')
-  const normalizeSnowLumaCursor = (message: WebQQMessage) => protocol === 'snowluma' && message.id ? { ...message, sequence: message.id } : message
+  const protocolSetting = options.protocol ?? readConfigDefault('onebotProtocol')
+  // 自动识别的结果按真实 selfId 缓存；同一机器人并发的首次请求共用一次 get_version_info。
+  // 读取失败（连接未就绪、实现不支持）先按回退协议处理，冷却后再重新识别，避免每个请求都多打一次失败调用。
+  const detectedProtocols = new Map<string, { protocol: Promise<WebQQProtocol>, retryAt?: number }>()
+  const detectBotProtocol = async (bot: OneBotBot): Promise<WebQQProtocol> => {
+    const selfId = bot.selfId ?? ''
+    let appName: string
+    try {
+      appName = getStringField(getActionData(await callAction(bot, 'get_version_info', {})), ['app_name'])
+    } catch (error) {
+      const entry = detectedProtocols.get(selfId)
+      if (entry) entry.retryAt = Date.now() + PROTOCOL_DETECT_RETRY_MS
+      options.logProtocol?.(`OneBot 机器人 ${selfId} 读取版本信息失败，暂按 ${WEBQQ_FALLBACK_PROTOCOL} 处理：${error instanceof Error ? error.message : String(error)}`)
+      return WEBQQ_FALLBACK_PROTOCOL
+    }
+    const protocol = detectWebQQProtocol(appName)
+    options.logProtocol?.(protocol
+      ? `OneBot 机器人 ${selfId} 识别为 ${protocol}（${appName}）`
+      : `OneBot 机器人 ${selfId} 的实现「${appName || '未知'}」无法识别，按 ${WEBQQ_FALLBACK_PROTOCOL} 处理`)
+    return protocol ?? WEBQQ_FALLBACK_PROTOCOL
+  }
+  const resolveBotProtocol = (bot: OneBotBot): Promise<WebQQProtocol> => {
+    if (protocolSetting !== 'auto') return Promise.resolve(protocolSetting)
+    const selfId = bot.selfId ?? ''
+    let entry = detectedProtocols.get(selfId)
+    if (!entry || (entry.retryAt !== undefined && Date.now() >= entry.retryAt)) {
+      // 先登记再发起识别：识别失败时要在这条登记上写冷却时间。
+      entry = { protocol: Promise.resolve(WEBQQ_FALLBACK_PROTOCOL) }
+      detectedProtocols.set(selfId, entry)
+      entry.protocol = detectBotProtocol(bot)
+    }
+    return entry.protocol
+  }
+  const normalizeSnowLumaCursor = (protocol: WebQQProtocol) => (message: WebQQMessage) =>
+    protocol === 'snowluma' && message.id ? { ...message, sequence: message.id } : message
   const { imageUrlResolver } = options
   const listAvailableSelfIds = () =>
     getAvailableOneBotBots(ctx, options.selfIds, getRecentlyActiveSelfIds(), options)
@@ -479,6 +516,18 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
       return selectedSelfId
     },
 
+    /** 当前选中机器人实际使用的 OneBot 实现；手动指定时直接返回配置值。实时消息也经过这里，没有可用机器人时不抛错。 */
+    async resolveProtocol(): Promise<WebQQProtocol> {
+      if (protocolSetting !== 'auto') return protocolSetting
+      let bot: OneBotBot
+      try {
+        bot = getBot()
+      } catch {
+        return WEBQQ_FALLBACK_PROTOCOL
+      }
+      return resolveBotProtocol(bot)
+    },
+
     isSelectedSelfId(selfId?: string) {
       if (!selectedSelfId) return true
       return !!selfId && getRealSelfId(selfId) === getRealSelfId(selectedSelfId)
@@ -518,7 +567,8 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
 
     async resolveMessage(id: string, selfId?: string) {
       const bot = getBot(selfId)
-      return normalizeSnowLumaCursor(await normalizeMessage(getActionData(await callAction(bot, 'get_msg', { message_id: toOneBotId(id) })), bot, imageUrlResolver))
+      const message = await normalizeMessage(getActionData(await callAction(bot, 'get_msg', { message_id: toOneBotId(id) })), bot, imageUrlResolver)
+      return normalizeSnowLumaCursor(await resolveBotProtocol(bot))(message)
     },
 
     supportsReactionUsers(selfId?: string) {
@@ -556,7 +606,8 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
     },
 
     async transcribeRecord(messageId: WebQQRecordTranscriptionQuery['messageId']) {
-      return transcribeOneBotRecord(getBot(), messageId, protocol)
+      const bot = getBot()
+      return transcribeOneBotRecord(bot, messageId, await resolveBotProtocol(bot))
     },
 
     async loadContacts(): Promise<WebQQContacts> {
@@ -572,7 +623,7 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
             .map((friend) => normalizeFriend(friend, avatarScope))
       const groups = toArrayResult(groupsResult, 'groups').map((group) => normalizeGroup(group, avatarScope))
       // SnowLuma 的 get_recent_contact 只是占位，总是返回空列表。
-      const recent = protocol === 'snowluma' ? [] : await loadRecentContacts(bot, friends, groups, imageUrlResolver)
+      const recent = await resolveBotProtocol(bot) === 'snowluma' ? [] : await loadRecentContacts(bot, friends, groups, imageUrlResolver)
       return {
         friends,
         groups,
@@ -583,6 +634,7 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
 
     async loadMessages(query: WebQQMessageQuery): Promise<WebQQMessage[]> {
       const bot = getBot()
+      const protocol = await resolveBotProtocol(bot)
       const action = query.type === 'group' ? 'get_group_msg_history' : 'get_friend_msg_history'
       const count = query.limit ?? 30
       // SnowLuma 的历史以 message_id 为锚点（结果含锚点本身），不认 message_seq；它的消息序号就用 message_id
@@ -603,7 +655,7 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
         : { user_id: toOneBotId(query.peerId), ...baseParams }
       const result = await callAction(bot, action, params)
       const messages = await Promise.all(toArrayResult(result, 'messages').map((message) => normalizeMessage(message, bot, imageUrlResolver)))
-      return messages.map(normalizeSnowLumaCursor)
+      return messages.map(normalizeSnowLumaCursor(protocol))
     },
 
     async sendMessage(payload: WebQQSendPayload) {
@@ -628,9 +680,9 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
     async setMessageReaction(input: WebQQMessageReactionInput) {
       if (!input.messageId) throw new Error('messageId 不能为空')
       if (!input.emojiId) throw new Error('emojiId 不能为空')
-      // SnowLuma 的表情回应只支持群消息，私聊直接拒绝而不是让它报一句英文错误。
-      if (protocol === 'snowluma' && input.type === 'friend') throw new Error('SnowLuma 不支持私聊消息表情回应')
       const bot = getBot()
+      // SnowLuma 的表情回应只支持群消息，私聊直接拒绝而不是让它报一句英文错误。
+      if (input.type === 'friend' && await resolveBotProtocol(bot) === 'snowluma') throw new Error('SnowLuma 不支持私聊消息表情回应')
       // set_msg_emoji_like 按全局 message_id 定位消息；NapCat 与 LLBot 不区分私聊或群聊，不要在 WebQQ 层额外拦截私聊。
       const params: Record<string, unknown> = {
         message_id: toOneBotId(input.messageId),
@@ -759,7 +811,7 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
       if (nickname) params.nickname = nickname
       if (personalNote != null) params.personal_note = personalNote
       // SnowLuma 的 sex 只收 0–2 的整数；其他实现沿用资料卡给出的取值。
-      if (sex != null) params.sex = protocol === 'snowluma' ? toSnowLumaSex(sex) : sex
+      if (sex != null) params.sex = await resolveBotProtocol(bot) === 'snowluma' ? toSnowLumaSex(sex) : sex
       await callAction(bot, 'set_qq_profile', params)
     },
 
@@ -853,11 +905,12 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
     },
 
     async sendForward(input: WebQQForwardSendInput) {
-      // SnowLuma 的专用转发接口部分失败后再走通用接口可能发出两份，只用专用接口。
-      const forwardActions = (action: string) => protocol === 'snowluma' ? [action] : [action, 'send_forward_msg']
       if (!input.peerId) throw new Error('peerId 不能为空')
       if (!input.messageIds?.length) throw new Error('messageIds 不能为空')
       const bot = getBot()
+      // SnowLuma 的专用转发接口部分失败后再走通用接口可能发出两份，只用专用接口。
+      const snowluma = await resolveBotProtocol(bot) === 'snowluma'
+      const forwardActions = (action: string) => snowluma ? [action] : [action, 'send_forward_msg']
       const messages = input.messageIds.map((messageId) => ({
         type: 'node',
         data: { id: messageId },

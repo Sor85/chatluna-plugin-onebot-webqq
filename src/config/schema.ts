@@ -1,5 +1,5 @@
 import Schema from 'schemastery'
-import type { WebQQProtocol } from '../onebot/protocol'
+import type { WebQQProtocolSetting } from '../onebot/protocol'
 import {
   readConfigDefault,
   type ConfigKey,
@@ -17,7 +17,7 @@ export interface Config {
   onebotUseRuntimeBots?: boolean
   onebotSelfIds?: string[]
   onebotMockBotCount?: number
-  onebotProtocol?: WebQQProtocol
+  onebotProtocol?: WebQQProtocolSetting
   historyLimit?: number
   webQQMessageCacheLimit?: number
   webQQImageCacheEnabled?: boolean
@@ -54,11 +54,12 @@ export const Config: Schema<Config> = Schema.intersect([
     onebotSelfIds: Schema.array(Schema.string()).role('table').default(readConfigDefault('onebotSelfIds')).extra('label', '机器人 selfId 集合')
       .description('关闭上一项时允许使用的 OneBot 机器人 selfId 集合'),
     onebotProtocol: Schema.union([
+      Schema.const('auto').description('自动'),
       Schema.const('napcat').description('NapCat'),
       Schema.const('llbot').description('LLBot'),
       Schema.const('snowluma').description('SnowLuma'),
-    ]).default(readConfigDefault('onebotProtocol')).role('radio').extra('label', 'OneBot 实现')
-      .description('WebQQ 读取接口使用的 OneBot 实现协议'),
+    ]).default(readConfigDefault('onebotProtocol')).extra('label', 'OneBot 实现')
+      .description('WebQQ 读取接口使用的 OneBot 实现协议；自动按各机器人的版本信息识别，识别失败时按 NapCat 处理'),
   }).description('连接设置'),
 
   Schema.object({

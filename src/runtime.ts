@@ -84,6 +84,7 @@ export function registerPluginRuntime(ctx: Context, config: PluginConfig) {
     mockBotCount: readConfigValue(config, 'onebotMockBotCount'),
     ...botScope,
     protocol: readConfigValue(config, 'onebotProtocol'),
+    logProtocol: (message) => ctx.logger.info(message),
     imageUrlResolver,
     logBotStatus: logger
       ? (source, data) => logger.info('[bot-status-debug] %s %s', source, JSON.stringify(data))

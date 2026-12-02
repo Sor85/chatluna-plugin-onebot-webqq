@@ -75,7 +75,7 @@ export function registerWebQQActions(
   })
   bridge.action('onebot-webqq.messages.search', async (query) => {
     // SnowLuma 翻一页群历史要多次请求、彼此间隔 300ms，页要小、单页超时要长，短页也不算到头。
-    const snowluma = readConfigValue(config, 'onebotProtocol') === 'snowluma'
+    const snowluma = await webqq.resolveProtocol() === 'snowluma'
     return searchWebQQMessageHistory(query, {
       pageSize: snowluma ? Math.min(historyLimit, 40) : Math.min(historyLimit, 100),
       maxPages: 10,
