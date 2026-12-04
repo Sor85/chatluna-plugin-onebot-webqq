@@ -1113,25 +1113,25 @@ export class WebQQController {
     const member = this.state.groupInfo.members.find((item) => item.userId === userId)
     const group = chat?.type === 'group' ? this.state.contacts.groups.find((item) => item.groupId === chat.peerId) : undefined
     const message = this.visibleMessages().find((item) => item.senderId === userId)
-    // 先展示本地可拼装资料，再覆盖真实请求结果；失败时保留本地卡并显示真实错误。
-    this.commit({
-      profileCardModel: buildUserProfileCardModel({
-        userId,
-        name: member ? getGroupMemberName(member) : friend?.name || message?.senderName || userId,
-        avatar: member?.avatar || friend?.avatar || message?.senderAvatar,
-        isFriend: !!friend,
-        remark: friend && friend.name !== friend.nickname ? friend.name : undefined,
-        friend,
-        group,
-        member,
-      }),
-      profileCardOpen: true,
-      errorText: '',
+    // 先展示本地可拼装资料，再以真实请求结果覆盖并补回本地独有的字段；失败时保留本地卡并显示真实错误。
+    const local = buildUserProfileCardModel({
+      userId,
+      name: member ? getGroupMemberName(member) : friend?.name || message?.senderName || userId,
+      avatar: member?.avatar || friend?.avatar || message?.senderAvatar,
+      isFriend: !!friend,
+      remark: friend && friend.name !== friend.nickname ? friend.name : undefined,
+      friend,
+      group,
+      member,
     })
+    this.commit({ profileCardModel: local, profileCardOpen: true, errorText: '' })
     try {
       const profile = await requestWebQQProfile({ userId, ...(chat?.type === 'group' ? { groupId: chat.peerId } : {}) })
-      this.commit({ profileCardModel: buildProfileCardModelFromProfile(profile) })
+      // 请求期间已打开别的资料卡时，不用旧结果覆盖。
+      if (this.state.profileCardModel !== local) return
+      this.commit({ profileCardModel: buildProfileCardModelFromProfile(profile, local) })
     } catch (error) {
+      if (this.state.profileCardModel !== local) return
       this.commit({ errorText: readWebQQErrorMessage(error, tr('webqq.error.loadProfile')) })
     }
   }
@@ -1149,9 +1149,11 @@ export class WebQQController {
   handleSaveSelfProfile = async (input: { nickname?: string, personalNote?: string, sex?: string, avatar?: string }) => {
     return this.runInteraction(async () => {
       await updateWebQQSelfProfile(input)
-      const participantId = this.state.profileCardModel?.participantId
-      if (!participantId) return
-      this.commit({ profileCardModel: buildProfileCardModelFromProfile(await requestWebQQProfile({ userId: participantId })) })
+      const current = this.state.profileCardModel
+      if (!current) return
+      const chat = this.state.currentChat
+      const profile = await requestWebQQProfile({ userId: current.participantId, ...(chat?.type === 'group' ? { groupId: chat.peerId } : {}) })
+      this.commit({ profileCardModel: buildProfileCardModelFromProfile(profile, current) })
     }, tr('webqq.error.updateProfile'))
   }
 

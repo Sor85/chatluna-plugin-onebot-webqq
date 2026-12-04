@@ -125,7 +125,11 @@ function normalizeProfileFieldGroup(group: string): ProfileCardFieldGroup {
   return 'account'
 }
 
-export function buildProfileCardModelFromProfile(profile: WebQQProfile): ProfileCardModel {
+/**
+ * 用真实资料覆盖本地拼装的资料卡。`local` 里同分组同名称的字段以真实资料为准；真实资料没有的
+ * （所在群、群号、好友关系等只在本地联系人里有的字段）保留，否则资料卡会在请求返回后丢掉整段。
+ */
+export function buildProfileCardModelFromProfile(profile: WebQQProfile, local?: ProfileCardModel): ProfileCardModel {
   const canEditSelf = !!profile.canEditSelf
   const fields: ProfileCardField[] = profile.fields.map((field: WebQQProfileField) => {
     const group = normalizeProfileFieldGroup(field.group)
@@ -148,6 +152,12 @@ export function buildProfileCardModelFromProfile(profile: WebQQProfile): Profile
       if (existing) continue
       // 可编辑字段即使尚未设置也必须出现在账号资料中，否则用户没有进入编辑状态的入口。
       fields.push({ group: 'account', ...editableField })
+    }
+  }
+  if (local?.participantId === profile.id) {
+    for (const field of local.fields) {
+      if (fields.some((item) => item.group === field.group && item.label === field.label)) continue
+      fields.push({ group: field.group, label: field.label, value: field.value })
     }
   }
   return {

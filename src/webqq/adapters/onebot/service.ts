@@ -719,14 +719,15 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
       const age = Number.isFinite(ageValue) && ageValue > 0 ? ageValue : undefined
       const qid = getStringField(stranger, ['qid', 'QID'])
       const level = getStringField(stranger, ['level', 'qqLevel', 'qq_level'])
-      pushProfileField(fields, '基础', '昵称', nickname)
-      pushProfileField(fields, '基础', '备注', remark)
-      pushProfileField(fields, '基础', 'QQ', query.userId)
-      pushProfileField(fields, '基础', '性别', sex)
-      if (age != null) pushProfileField(fields, '基础', '年龄', String(age))
-      pushProfileField(fields, '基础', 'QID', qid)
-      pushProfileField(fields, '基础', '等级', level)
-      pushProfileField(fields, '基础', '签名', personalNote)
+      // group 取客户端资料卡的分组键（profile-card.ts 的 ProfileCardFieldGroup），未知键会全部归入账号资料。
+      pushProfileField(fields, 'account', '昵称', nickname)
+      pushProfileField(fields, 'account', 'QQ', query.userId)
+      pushProfileField(fields, 'account', '性别', sex)
+      if (age != null) pushProfileField(fields, 'account', '年龄', String(age))
+      pushProfileField(fields, 'account', 'QID', qid)
+      pushProfileField(fields, 'account', '等级', level)
+      pushProfileField(fields, 'account', '签名', personalNote)
+      pushProfileField(fields, 'friendship', '好友备注', remark)
 
       let groupCard = ''
       let groupTitle = ''
@@ -742,9 +743,9 @@ export function createOneBotWebQQService(ctx: OneBotContext, options: OneBotWebQ
           groupTitle = member.title || ''
           groupRole = member.role || ''
           rawRole = member.rawRole
-          pushProfileField(fields, '群资料', '群名片', member.card)
-          pushProfileField(fields, '群资料', '专属头衔', member.title)
-          pushProfileField(fields, '群资料', '身份', member.role)
+          pushProfileField(fields, 'group-member', '群身份', member.role || (member.rawRole === 'member' ? '成员' : undefined))
+          pushProfileField(fields, 'group-member', '群名片', member.card)
+          pushProfileField(fields, 'group-member', '专属头衔', member.title)
         } catch {
           // 群成员信息是增强字段，失败时仍返回 stranger 基础资料。
         }
