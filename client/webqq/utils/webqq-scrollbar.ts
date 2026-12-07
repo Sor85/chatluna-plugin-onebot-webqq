@@ -20,6 +20,8 @@ const hideDelay = 1500
 
 interface WebQQScrollbarState {
   element: HTMLElement
+  /** 轨道挂在 Top Layer 浮层里时为该浮层，坐标改按它的内边距盒换算；挂在 body 时为空。 */
+  container?: HTMLElement
   overlay: HTMLDivElement
   thumb: HTMLDivElement
   resizeObserver?: ResizeObserver
@@ -93,7 +95,10 @@ function stopEvent(event: Event) {
 }
 
 function readAccentColor(element: HTMLElement) {
-  const root = element.closest<HTMLElement>('.onebot-webqq-webqq') || element
+  // Portal 到 body 的门户页不在观察窗里，主题色取自页面上的观察窗根。
+  const root = element.closest<HTMLElement>('.onebot-webqq-webqq')
+    || document.querySelector<HTMLElement>('.onebot-webqq-webqq')
+    || element
   return getComputedStyle(root).getPropertyValue('--onebot-webqq-webqq-accent').trim()
 }
 
@@ -124,8 +129,11 @@ function updateScrollbar(state: WebQQScrollbarState) {
   const maxThumbTop = Math.max(0, trackHeight - state.thumbHeight)
   const thumbTop = maxScrollTop ? element.scrollTop / maxScrollTop * maxThumbTop : 0
 
-  overlay.style.left = `${Math.round(rect.right - overlayWidth - overlayInset)}px`
-  overlay.style.top = `${Math.round(rect.top + edgeGap)}px`
+  const box = state.container?.getBoundingClientRect()
+  const offsetLeft = box ? box.left + state.container!.clientLeft : 0
+  const offsetTop = box ? box.top + state.container!.clientTop : 0
+  overlay.style.left = `${Math.round(rect.right - overlayWidth - overlayInset - offsetLeft)}px`
+  overlay.style.top = `${Math.round(rect.top + edgeGap - offsetTop)}px`
   overlay.style.height = `${Math.round(trackHeight)}px`
   overlay.style.setProperty('--onebot-webqq-webqq-scrollbar-thumb-top', `${thumbTop}px`)
   overlay.style.setProperty('--onebot-webqq-webqq-scrollbar-thumb-height', `${state.thumbHeight}px`)
@@ -148,14 +156,21 @@ function stopDragging(state: WebQQScrollbarState) {
   cue(state, 'drag-end')
 }
 
-function createOverlay() {
+/**
+ * 滚动区域在 popover 里时把轨道挂进该 popover：Top Layer 永远盖在 body 的普通层之上，挂到 body
+ * 的轨道无论 z-index 多高都会被浮层挡住。
+ */
+function createOverlay(element: HTMLElement) {
+  const container = element.closest<HTMLElement>('[popover]') ?? undefined
   const overlay = document.createElement('div')
   overlay.className = 'onebot-webqq-webqq__scrollbar-overlay'
+  overlay.classList.toggle('is-contained', Boolean(container))
   const thumb = document.createElement('div')
   thumb.className = 'onebot-webqq-webqq__scrollbar-thumb'
   overlay.appendChild(thumb)
-  document.body.appendChild(overlay)
-  return { overlay, thumb }
+  const parent = container ?? document.body
+  parent.appendChild(overlay)
+  return { container, overlay, thumb }
 }
 
 function applyScrollbarOptions(
@@ -175,9 +190,10 @@ function applyScrollbarOptions(
  * `[data-onebot-webqq-scrollbar=true]` 规则隐藏。返回更新选项与卸载两个操作。
  */
 export function attachWebQQScrollbar(element: HTMLElement, options?: WebQQScrollbarOptions) {
-  const { overlay, thumb } = createOverlay()
+  const { container, overlay, thumb } = createOverlay(element)
   const state: WebQQScrollbarState = {
     element,
+    container,
     overlay,
     thumb,
     frame: 0,

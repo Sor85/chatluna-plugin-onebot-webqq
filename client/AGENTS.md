@@ -8,7 +8,7 @@
 - 背景模糊只施加在窗口伪元素与浮层，不施加在聊天列或父容器，避免影响后代的背景采样。保留独立的胶囊与观察窗毛玻璃开关。
 - 使用标准 `backdrop-filter`。当前 CSS 压缩器会将同一规则内的标准/前缀声明合并成最后一项，不能把 WebKit 前缀放在标准声明后面。生产产物由测试守住，不能只检查开发样式。
 - Portal 根显式带 `is-color-light` / `is-color-dark`，主题和 Dialog 遮罩选择器只命中 WebQQ，不能覆盖宿主或其他插件。
-- 滚动条复用 `webqq/utils/webqq-scrollbar.ts`。挂在真实 DOM 上的回调 ref 必须保持稳定，不能因为组件重渲染不断拆卸轨道；卸载时清理 DOM、observer 与事件。
+- 滚动条复用 `webqq/utils/webqq-scrollbar.ts`。挂在真实 DOM 上的回调 ref 必须保持稳定，不能因为组件重渲染不断拆卸轨道；卸载时清理 DOM、observer 与事件。轨道默认挂到 body；滚动区域在 `[popover]` 里时挂进该浮层并改用 `is-contained` 绝对定位，因为 Top Layer 总在 body 普通层之上，任何 z-index 都盖不过。
 - 浏览器偏好统一通过 `@chatluna/ui-storage`；消息缓存保留 IndexedDB。界面文案写 `locales/zh.yml` / `en.yml` 并保持键及插值参数相同；协议消息原文不翻译。
 - v2 `useTranslate` 的引用不会随语言改变，记忆化渲染使用 `i18n.ts` 的 `useT`；树外控制器通过 `tr` 取得当前翻译。
 - 原生文件选择和 contenteditable 消息编辑器保留其输入语义。其他基础控件优先使用 ui-kit。不增加 cursor 样式，不关闭宿主组件自带的交互反馈。

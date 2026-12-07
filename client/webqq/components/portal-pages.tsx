@@ -21,6 +21,7 @@ import {
 } from '../utils/floating-panel'
 import { groupProfileCardFields, type ProfileCardEditableField, type ProfileCardModel } from '../utils/profile-card'
 import { showWebQQPopover } from '../utils/webqq-popover'
+import { useWebQQScrollbar } from '../utils/webqq-scrollbar'
 import { useResolvedColorMode, WebQQInput } from '../ui'
 
 /**
@@ -150,6 +151,7 @@ export function WebQQProfileCard(props: { model: ProfileCardModel, onClose: () =
     },
   })
   const className = usePortalPageClass('onebot-webqq-webqq__profile-card-page')
+  const scrollbar = useWebQQScrollbar<HTMLDivElement>()
 
   // 资料刷新后清掉本地头像预览；正在编辑的字段不再可编辑时退出编辑。
   React.useEffect(() => {
@@ -224,7 +226,7 @@ export function WebQQProfileCard(props: { model: ProfileCardModel, onClose: () =
       <header className={['onebot-webqq-webqq__secondary-page-header', page.dragging ? 'is-dragging' : ''].filter(Boolean).join(' ')} onPointerDown={page.startDrag}>
         <strong>{t('webqq.menu.viewProfile')}</strong>
       </header>
-      <div className="onebot-webqq-webqq__profile-card">
+      <div ref={scrollbar} className="onebot-webqq-webqq__profile-card">
         <div className="onebot-webqq-webqq__profile-card-hero">
           {model.canEditAvatar ? (
             <button

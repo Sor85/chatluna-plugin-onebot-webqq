@@ -107,6 +107,12 @@
   transition: opacity 0.14s ease;
 }
 
+/* 挂进 popover 的轨道按浮层的内边距盒定位，层级只需高过浮层里的悬浮顶栏。 */
+.onebot-webqq-webqq__scrollbar-overlay.is-contained {
+  position: absolute;
+  z-index: 3;
+}
+
 .onebot-webqq-webqq__scrollbar-overlay.is-visible {
   opacity: 1;
 }
