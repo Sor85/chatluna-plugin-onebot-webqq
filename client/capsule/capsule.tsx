@@ -274,7 +274,9 @@ export function Capsule(props: { children?: React.ReactNode }) {
     return () => slide.removeEventListener('transitionend', settle)
   }, [dockHidden])
   // 收起时按折叠宽度位移：悬停展开的头像栈在收回过程中同时折叠，按展开宽度算会把把手也推出视口。
-  const collapsedShellWidth = hasMultipleBots ? 162 + collapsedBotStackWidth : CAPSULE_SINGLE_WIDTH
+  // 没有溢出的头像栈不折叠，始终按展开间距渲染，按折叠宽度算会多露出一截，把手头像偏离胶囊边缘。
+  const restingBotStackWidth = hasBotStackOverflow ? collapsedBotStackWidth : expandedBotStackWidth
+  const collapsedShellWidth = hasMultipleBots ? 162 + restingBotStackWidth : CAPSULE_SINGLE_WIDTH
   const shellWidth = botStackVisualExpanded && hasMultipleBots ? 162 + expandedBotStackWidth : collapsedShellWidth
   // 胶囊以右侧为锚点，右缘在 viewport - right，宽度变化只改左缘。锚点 right 按拖动或恢复时量到的宽度夹取，
   // 机器人列表晚到、头像栈展开都会让它过期，因此位移一律按右缘直接推算。
@@ -284,7 +286,7 @@ export function Capsule(props: { children?: React.ReactNode }) {
   // 贴左时左缘始终对齐边距；其余位置只在展开越出左缘时右移补回。
   const capsuleShift = !capsuleAnchor ? 0 : capsuleDock === 'left' ? -shellLeftGap : Math.max(0, -shellLeftGap)
   // 收起时只露出把手，探出时露出折叠的头像区。
-  const dockRevealWidth = (hasMultipleBots ? collapsedBotStackWidth + 8 : CAPSULE_SINGLE_AVATAR_WIDTH) + CAPSULE_DOCK_REVEAL_GAP
+  const dockRevealWidth = (hasMultipleBots ? restingBotStackWidth + 8 : CAPSULE_SINGLE_AVATAR_WIDTH) + CAPSULE_DOCK_REVEAL_GAP
   const dockOffset = capsuleDock
     ? resolveCapsuleDockOffset(
         capsuleDock,

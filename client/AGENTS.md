@@ -15,7 +15,7 @@
 - 胶囊位移不能加在 `.onebot-webqq-host` 上：host 带位移会成为 fixed 摘要与观察窗的包含块。也不能加在 `.onebot-webqq-layout-root` 上：Anime.js `createLayout` 在 record / animate 时给 root 加 `transition: none !important` 并接管子节点的 `translate`，root 自身的位移会瞬间跳变或与头像栈错位。它只屏蔽带 `transform` 的祖先，因此位移放在外层 `.onebot-webqq-dock-slide`，摘要 `.onebot-webqq__body` 用一一对应的规则同步。
   - 展开补偿与贴边位移分属两个属性：补偿用 `left` / `margin-right`，时长曲线等同头像栈 FLIP，展开时左缘不动；贴边用 `translate` 带弹簧。两者共用一个属性会让左缘来回越出视口，指针反复进出头像栈造成抖动。
   - 胶囊以右缘为锚点，锚点 `right` 按测量时的宽度夹取，会因机器人列表晚到或头像栈展开而过期，位移按右缘推算（见 `capsule.tsx` 的 `dockOffset` / `capsuleShift`）。贴边判定规则在 `capsule-anchor.ts`，由 `tests/capsule-dock.test.ts` 覆盖。
-  - 贴边胶囊有三态：收起只露出把手；悬停把手探出折叠的头像区（`is-dock-peek`）；在探出态按下才展开完整胶囊，并吞掉随后的 click，避免一次点击同时打开观察窗或切换机器人。收起与探出期间头像栈保持折叠，位移按折叠宽度推算（`resolveCapsuleDockOffset`）。
+  - 贴边胶囊有三态：收起只露出把手；悬停把手探出折叠的头像区（`is-dock-peek`）；在探出态按下才展开完整胶囊，并吞掉随后的 click，避免一次点击同时打开观察窗或切换机器人。收起与探出期间头像栈保持折叠，位移按折叠宽度推算（`resolveCapsuleDockOffset`）；没有溢出的头像栈不折叠，按展开宽度推算（`restingBotStackWidth`），否则把手多露出一截、把手头像偏离胶囊边缘。
   - 滑出与收起动画分别写在 `is-docked-*` 和 `is-dock-hidden` 规则里，因为 CSS 过渡采用目标状态的参数。弹簧曲线 `linear()` 放在 `@supports` 中，外面保留 `cubic-bezier` 作为回退：同一规则里的回退声明会被压缩器合并掉。
   - FLIP 子节点（`children` 列表里的胶囊、头像容器、头像栈、头像按钮）的 CSS 过渡在动画期间会被吞掉。收起往往同时触发头像栈折叠，这些节点上需要可靠播放的效果用关键帧，如头像淡出。依附于胶囊几何的装饰也不能放进这些节点，FLIP 期间位置会停在旧宽度上：贴边把手头像挂在 host 下，按屏幕边缘 `position: fixed` 定位。
   - 滑动全程内容保持不透明，左右两侧的收起动画才一致。滑到边缘后才淡出把手里的残留内容、淡入当前机器人的把手头像。时机由 `transitionend` 驱动的 `is-dock-settled` 决定，不能用固定延迟：松手时头像栈先展开再折叠会改写展开补偿，位移过渡被打断重来，实际收起时长不固定。
